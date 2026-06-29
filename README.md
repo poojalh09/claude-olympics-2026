@@ -1,4 +1,4 @@
-#Claude Olympics 2026 - Pooja L H
+# Claude Olympics 2026 - Pooja L H
 
 ## medal_report.py
 
