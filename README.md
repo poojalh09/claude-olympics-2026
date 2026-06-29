@@ -1,4 +1,6 @@
-# medal_report.py
+#Claude Olympics 2026 - Pooja L H
+
+## medal_report.py
 
 > **TL;DR** — The original tool had 20+ bugs that made its output wrong by a factor of ~3×. The single biggest issue: it counted one row per *athlete* per event, so a 12-person basketball team's one Gold medal appeared as 12. After fixing all data, code, and chart bugs, the correct leaderboard shows USA leading with 549 medals (not 2,400+). A Phase 2 analysis then tests whether hosting the Olympics gives a country a genuine edge: every one of the 15 host nations in the dataset outperformed their own historical average when hosting (+47% on average). Six alternative explanations — random chance, time trends, boycott inflation, selection bias, regression to prior mean, cherry-picked window — are each tested and refuted. The boost is real, it is strongest for Gold (+58%), and it vanishes the following Games (+0.3 medals excess), ruling out a legacy/investment effect. 15 charts cover every step from raw data to falsification.
 
