@@ -1,0 +1,18 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Generated outputs (reproducible, not source)
+leaderboard.csv
+leaderboard.png
+
+# uv lockfile and version pin
+uv.lock
+.python-version
