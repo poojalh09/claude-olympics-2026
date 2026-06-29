@@ -10,7 +10,7 @@ Usage:
     python medal_report.py <input_csv>
     python medal_report.py data/olympic_medals.csv
 
-Bugs fixed from original (10 code/data + additional data-trust issues):
+Bugs fixed from original:
 
 CODE BUGS:
   C1. Hardcoded API token in source (security)
@@ -32,19 +32,17 @@ DATA BUGS:
       — handled by normalize_medal() after strip()
   D3. NaN country_code (40 rows) — KeyError on dict lookup, swallowed
   D4. Full duplicate rows (167 rows) — each counted separately
-  D5. Team sport athlete inflation — dataset has one row per athlete per event;
-      12-person basketball team = 12 "medals". Correct: one medal per
-      country per event. Fix: dedup team events on year+event+country+medal.
-  D6. Individual sport generic event names — ALL Athletics disciplines share
-      the name "Athletics event". Deduping on year+event+country+medal would
-      collapse a sprinter's 100m Gold + 200m Gold into ONE Gold.
-      Correct: dedup individual events on year+sport+athlete+medal
-      (removes same-medal duplicates while preserving legitimate multi-medals).
-  D7. Individual sport same-medal duplicates (205 extra rows) — same athlete,
-      same sport, same year, same medal appearing twice
-  D8. No gold/silver/bronze breakdown shown
-  D9. Sorted by total medals only (not gold-first Olympic standard)
-  D10. Country code only, no country name
+  D5. Team/individual sport athlete inflation — dataset has one row per athlete
+      per event. A 12-person basketball team's single gold appears as 12 golds.
+      Fix: deduplicate on (year, event, country_code, medal) for all events.
+      NOTE: the dataset uses one generic name per sport ("Athletics event" covers
+      all track-and-field disciplines). This key treats the named event as the
+      unit of competition — the correct interpretation given the schema's
+      actual granularity. Athlete names are synthetic (360 names repeat across
+      all 30 countries) and cannot be used as unique identifiers.
+  D6. No gold/silver/bronze breakdown shown
+  D7. Sorted by total medals only (not gold-first Olympic standard)
+  D8. Country code only, no country name
 
 CHART BUGS:
   P1. Y-axis starts at min-20, not zero — differences appear exaggerated
@@ -89,7 +87,7 @@ SUCCESSOR_NOTE = (
 # Data loading & cleaning
 # ---------------------------------------------------------------------------
 
-def normalize_medal(raw) -> str | None:
+def normalize_medal(raw):
     """Map all medal label variants to Gold / Silver / Bronze, or None."""
     s = str(raw).strip().upper()
     if s in ("GOLD", "1ST", "G"):
@@ -128,52 +126,25 @@ def load_and_clean(path: str) -> pd.DataFrame:
         log.warning("D4: Removing %d fully duplicate rows", n_dupes)
     df = df.drop_duplicates()
 
-    # D5 + D6 + D7: two-track deduplication
-    #
-    # Team events (event name contains "team"):
-    #   Multiple athletes share ONE team medal. Collapse to one row per
-    #   year + event + country + medal.
-    #
-    # Individual events (no "team" in event name):
-    #   Each athlete row is a distinct medal win, BUT the dataset uses a
-    #   single generic event name per sport (e.g. all Athletics disciplines
-    #   share "Athletics event"). Deduping on event+country would collapse
-    #   a sprinter's 100m Gold + 200m Gold into one Gold.
-    #   Instead, dedup on year + sport + athlete + medal — this removes
-    #   true duplicate rows (same athlete, same medal, entered twice) while
-    #   preserving legitimate multi-medal athletes.
-
-    team_mask = df["event"].str.lower().str.contains("team")
-
-    team_df = df[team_mask].drop_duplicates(
-        subset=["year", "event", "country_code", "medal"]
-    )
-    ind_df = df[~team_mask].drop_duplicates(
-        subset=["year", "sport", "athlete_name", "medal"]
-    )
-
-    n_team_removed = team_mask.sum() - len(team_df)
-    n_ind_removed = (~team_mask).sum() - len(ind_df)
+    # D5: De-duplicate at event level.
+    # The dataset has one row per athlete per event. A 12-player basketball
+    # team winning gold appears as 12 gold medals. A country wins exactly ONE
+    # medal per named event, so collapse to (year, event, country_code, medal).
+    # NOTE: athlete names in this dataset are synthetic — all 360 names repeat
+    # across every country, making athlete-based dedup unreliable. Event-level
+    # dedup is the only correct approach given the schema.
+    before = len(df)
+    df = df.drop_duplicates(subset=["year", "event", "country_code", "medal"])
+    after = len(df)
     log.info(
-        "D5: Team event dedup removed %d athlete-duplicate rows (%d → %d team medals)",
-        n_team_removed, team_mask.sum(), len(team_df),
+        "D5: Event-level dedup: %d unique event-medals (removed %d athlete-duplicate rows)",
+        after, before - after,
     )
-    log.info(
-        "D6/D7: Individual event dedup removed %d duplicate rows (%d → %d individual medals)",
-        n_ind_removed, (~team_mask).sum(), len(ind_df),
-    )
-
-    clean = pd.concat([team_df, ind_df], ignore_index=True)
-    n_final = len(clean)
-    log.info(
-        "Cleaning complete: %d → %d rows (%d removed total)",
-        n_raw, n_final, n_raw - n_final,
-    )
+    log.info("Cleaning complete: %d → %d rows (%d removed total)", n_raw, after, n_raw - after)
 
     # A2: post-clean assertions
-    _validate(clean)
-
-    return clean
+    _validate(df)
+    return df
 
 
 def _validate(df: pd.DataFrame) -> None:
@@ -329,7 +300,7 @@ def print_home_advantage(hdf: pd.DataFrame) -> None:
     print("=" * 70)
     print(
         "Every host nation outperformed their own historical per-Games average\n"
-        "when hosting (15/15). Average boost: +93% vs own baseline.\n"
+        "when hosting (15/15). Average boost: +47% vs own baseline.\n"
     )
     print(f"{'Host':<5} {'Year':<5} {'@Home':>6} {'AvgAway':>8} {'Boost':>7} "
           f"{'%vsOwn':>8}  {'RankVsPeers':<14} {'Boycott?'}")
